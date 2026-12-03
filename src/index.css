@@ -1,0 +1,411 @@
+/* «Разгружаем» — стили HUD и экранов поверх canvas */
+
+:root {
+  color-scheme: dark;
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #0a1428;
+}
+
+#game-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+#game-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
+#ui-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none; /* клики проходят к canvas, кроме явных контролов */
+}
+
+#ui-overlay button,
+#ui-overlay .job-modal,
+#ui-overlay .screen {
+  pointer-events: auto;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* ── HUD ─────────────────────────────────────────────── */
+
+.hud {
+  position: absolute;
+  top: 34px;
+  left: 16px;
+  right: 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.hud-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(10, 24, 48, 0.72);
+  border: 1px solid rgba(127, 212, 255, 0.25);
+  border-radius: 14px;
+  padding: 8px 14px;
+  backdrop-filter: blur(6px);
+}
+
+.hud-label {
+  font-size: 15px;
+  opacity: 0.85;
+}
+
+.hud-value {
+  font-size: 16px;
+  font-weight: 700;
+  color: #ffd76a;
+  min-width: 2ch;
+}
+
+/* ── Кнопки ──────────────────────────────────────────── */
+
+.btn {
+  font: inherit;
+  color: #eaf4ff;
+  background: rgba(28, 58, 94, 0.9);
+  border: 1px solid rgba(127, 212, 255, 0.4);
+  border-radius: 12px;
+  padding: 9px 18px;
+  cursor: pointer;
+  transition: transform 0.08s, background 0.15s, box-shadow 0.15s;
+}
+
+.btn:hover:not(:disabled) {
+  background: rgba(40, 78, 124, 0.95);
+  box-shadow: 0 0 14px rgba(127, 212, 255, 0.35);
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.btn-big {
+  font-size: 19px;
+  font-weight: 700;
+  padding: 13px 30px;
+  background: linear-gradient(180deg, #1f7a4d, #155c39);
+  border-color: #8df0c1;
+}
+
+.btn-big:hover:not(:disabled) {
+  background: linear-gradient(180deg, #27925d, #1a6d45);
+  box-shadow: 0 0 18px rgba(141, 240, 193, 0.45);
+}
+
+.btn-small {
+  font-size: 13px;
+  padding: 7px 12px;
+}
+
+.btn-step {
+  width: 40px;
+  height: 40px;
+  font-size: 22px;
+  font-weight: 700;
+  padding: 0;
+  border-radius: 10px;
+}
+
+.btn-toggle {
+  border-radius: 10px;
+  opacity: 0.6;
+}
+
+.btn-toggle.on {
+  opacity: 1;
+  background: rgba(31, 122, 77, 0.9);
+  border-color: #8df0c1;
+}
+
+/* ── Экраны ──────────────────────────────────────────── */
+
+.screen {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(6, 12, 26, 0.55);
+  backdrop-filter: blur(3px);
+}
+
+.screen.visible {
+  display: flex;
+}
+
+.card {
+  background: rgba(13, 28, 54, 0.95);
+  border: 1px solid rgba(127, 212, 255, 0.35);
+  border-radius: 22px;
+  padding: 34px 44px;
+  max-width: 520px;
+  width: calc(100% - 40px);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.5);
+  animation: card-in 0.25s ease-out;
+}
+
+@keyframes card-in {
+  from { transform: translateY(14px) scale(0.97); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+.title-emoji {
+  font-size: 52px;
+  filter: drop-shadow(0 0 18px rgba(141, 240, 193, 0.6));
+}
+
+.title {
+  font-size: 44px;
+  letter-spacing: 3px;
+  color: #ffd76a;
+  text-shadow: 0 0 24px rgba(255, 215, 106, 0.45);
+}
+
+.card-title {
+  font-size: 28px;
+  color: #ffd76a;
+}
+
+.subtitle {
+  font-size: 15px;
+  color: #9fc3e8;
+}
+
+.rules {
+  font-size: 14px;
+  line-height: 1.55;
+  color: #cfe3f8;
+  text-align: left;
+  background: rgba(127, 212, 255, 0.07);
+  border-radius: 12px;
+  padding: 12px 16px;
+}
+
+.rules p + p {
+  margin-top: 6px;
+}
+
+.hint {
+  font-size: 12px;
+  color: #7d9cbd;
+}
+
+.best {
+  font-size: 16px;
+  color: #8df0c1;
+}
+
+.record {
+  font-size: 17px;
+  font-weight: 700;
+  color: #8df0c1;
+  animation: card-in 0.4s ease-out;
+}
+
+.summary-rows {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.summary-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 15px;
+  border-bottom: 1px dashed rgba(127, 212, 255, 0.18);
+  padding-bottom: 5px;
+}
+
+.summary-key {
+  color: #9fc3e8;
+}
+
+.summary-val {
+  font-weight: 700;
+  color: #ffd76a;
+}
+
+/* ── Карточка заявки ─────────────────────────────────── */
+
+.job-modal {
+  position: absolute;
+  right: 18px;
+  top: 96px;
+  width: 330px;
+  background: rgba(13, 28, 54, 0.96);
+  border: 1px solid rgba(255, 215, 106, 0.45);
+  border-radius: 18px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 14px 44px rgba(0, 0, 0, 0.55);
+  animation: card-in 0.18s ease-out;
+}
+
+.job-head {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.job-icon {
+  font-size: 38px;
+}
+
+.job-title {
+  font-size: 17px;
+  font-weight: 700;
+  color: #ffd76a;
+}
+
+.job-city {
+  font-size: 13px;
+  color: #9fc3e8;
+}
+
+.job-desc {
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #cfe3f8;
+}
+
+.job-req {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13.5px;
+  color: #eaf4ff;
+  background: rgba(255, 215, 106, 0.08);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.job-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.job-row-label {
+  font-size: 14px;
+  flex: 1;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.stepper-val {
+  font-size: 22px;
+  font-weight: 800;
+  color: #ffd76a;
+  min-width: 24px;
+  text-align: center;
+}
+
+.job-tip {
+  font-size: 13px;
+  border-radius: 10px;
+  padding: 8px 12px;
+  background: rgba(127, 212, 255, 0.08);
+}
+
+.job-tip.good { color: #8df0c1; }
+.job-tip.mid { color: #ffd76a; }
+.job-tip.bad { color: #ff8f80; }
+
+.job-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.job-actions .btn-big {
+  flex: 1;
+  font-size: 15px;
+  padding: 11px 8px;
+}
+
+/* ── Тосты ───────────────────────────────────────────── */
+
+.toast-box {
+  position: absolute;
+  left: 50%;
+  bottom: 26px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+}
+
+.toast {
+  background: rgba(13, 28, 54, 0.92);
+  border: 1px solid rgba(127, 212, 255, 0.35);
+  border-radius: 12px;
+  padding: 9px 18px;
+  font-size: 14px;
+  color: #eaf4ff;
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 0.25s, transform 0.25s;
+}
+
+.toast.show {
+  opacity: 1;
+  transform: none;
+}
+
+.toast.good { border-color: #8df0c1; color: #8df0c1; }
+.toast.warn { border-color: #ff8f80; color: #ff8f80; }
+
+@media (max-width: 640px) {
+  .title { font-size: 32px; }
+  .job-modal { right: 10px; left: 10px; width: auto; top: 84px; }
+  .hud { top: 26px; left: 8px; right: 8px; }
+}

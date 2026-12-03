@@ -1,0 +1,289 @@
+/**
+ * ui.ts — весь DOM-интерфейс игры: титул, HUD, карточка заявки, пауза, итоги смены.
+ * Строится один раз поверх canvas в #ui-overlay; текст обновляется только при изменении.
+ */
+
+import { GAME } from "./config";
+import { Sim } from "./sim";
+import type { Job, Stats } from "./types";
+
+export interface UICallbacks {
+  onStart: () => void;
+  onRestart: () => void;
+  onPause: () => void;
+  onResume: () => void;
+  onToTitle: () => void;
+  onHire: () => void;
+  onAssign: (jobId: number, workers: number, truck: boolean, cart: boolean) => void;
+  onMuteToggle: () => boolean; // возвращает новое состояние muted
+}
+
+function el(tag: string, cls: string, parent: HTMLElement, text?: string): HTMLElement {
+  const e = document.createElement(tag);
+  e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  parent.appendChild(e);
+  return e;
+}
+
+function setText(e: HTMLElement, v: string): void {
+  if (e.dataset.v !== v) {
+    e.dataset.v = v;
+    e.textContent = v;
+  }
+}
+
+export class UI {
+  private hud!: HTMLElement;
+  private hudMoney!: HTMLElement;
+  private hudClock!: HTMLElement;
+  private hudCrews!: HTMLElement;
+  private hudTips!: HTMLElement;
+  private hireBtn!: HTMLButtonElement;
+  private muteBtn!: HTMLButtonElement;
+  private screens = new Map<string, HTMLElement>();
+  private modal: HTMLElement | null = null;
+  private modalJobId: number | null = null;
+  private toastBox!: HTMLElement;
+
+  constructor(private root: HTMLElement, private cb: UICallbacks) {
+    this.buildHud();
+    this.buildTitle();
+    this.buildPause();
+    this.toastBox = el("div", "toast-box", this.root);
+  }
+
+  // ─── HUD ────────────────────────────────────────────────────────────────
+  private buildHud(): void {
+    this.hud = el("div", "hud hidden", this.root);
+    const left = el("div", "hud-group", this.hud);
+    el("span", "hud-label", left, "💰");
+    this.hudMoney = el("span", "hud-value", left, "0");
+    el("span", "hud-label", left, "🕐");
+    this.hudClock = el("span", "hud-value", left, "22:00");
+    el("span", "hud-label", left, "👷");
+    this.hudCrews = el("span", "hud-value", left, "");
+    el("span", "hud-label", left, "✨ чаевые");
+    this.hudTips = el("span", "hud-value", left, "0");
+
+    const right = el("div", "hud-group", this.hud);
+    this.hireBtn = el("button", "btn btn-small", right, `Нанять бригаду · ${GAME.HIRE_COST}₽`) as HTMLButtonElement;
+    this.hireBtn.addEventListener("click", () => this.cb.onHire());
+    const pauseBtn = el("button", "btn btn-small", right, "⏸") as HTMLButtonElement;
+    pauseBtn.title = "Пауза (Esc)";
+    pauseBtn.addEventListener("click", () => this.cb.onPause());
+    this.muteBtn = el("button", "btn btn-small", right, "🔊") as HTMLButtonElement;
+    this.muteBtn.title = "Звук (M)";
+    this.muteBtn.addEventListener("click", () => {
+      const muted = this.cb.onMuteToggle();
+      this.muteBtn.textContent = muted ? "🔇" : "🔊";
+    });
+  }
+
+  syncHud(money: number, clock: string, freeCrews: number, totalCrews: number, tips: number, canHire: boolean): void {
+    setText(this.hudMoney, `${money.toLocaleString("ru-RU")} ₽`);
+    setText(this.hudClock, clock);
+    setText(this.hudCrews, `${freeCrews}/${totalCrews} своб.`);
+    setText(this.hudTips, `${tips.toLocaleString("ru-RU")} ₽`);
+    const dis = !canHire;
+    if (this.hireBtn.disabled !== dis) this.hireBtn.disabled = dis;
+  }
+
+  setHudVisible(v: boolean): void {
+    this.hud.classList.toggle("hidden", !v);
+  }
+
+  setMuted(muted: boolean): void {
+    this.muteBtn.textContent = muted ? "🔇" : "🔊";
+  }
+
+  // ─── Титул ──────────────────────────────────────────────────────────────
+  private buildTitle(): void {
+    const s = this.screen("title");
+    const card = el("div", "card title-card", s);
+    el("div", "title-emoji", card, "🎄");
+    el("h1", "title", card, "РАЗГРУЖАЕМ");
+    el("div", "subtitle", card, "Новогодняя смена диспетчера");
+    const rules = el("div", "rules", card);
+    rules.innerHTML =
+      `<p>По стране загораются заявки — кликайте на маркер.</p>` +
+      `<p>Читайте, что нужно клиенту, и отправляйте бригаду: выберите число грузчиков и снаряжение.</p>` +
+      `<p>Точный подбор = щедрые чаевые. Успейте до полуночи!</p>`;
+    const btn = el("button", "btn btn-big", card, "🎅 Начать смену") as HTMLButtonElement;
+    btn.addEventListener("click", () => this.cb.onStart());
+    el("div", "hint", card, "или нажмите Пробел");
+  }
+
+  showTitle(best: number): void {
+    this.showScreen("title");
+    this.setHudVisible(false);
+    const card = this.screens.get("title")!.querySelector(".title-card")!;
+    let bestEl = card.querySelector<HTMLElement>(".best");
+    if (best > 0) {
+      if (!bestEl) bestEl = el("div", "best", card as HTMLElement);
+      bestEl.textContent = `🏆 Рекорд: ${best.toLocaleString("ru-RU")} ₽`;
+    } else if (bestEl) {
+      bestEl.remove();
+    }
+  }
+
+  // ─── Пауза ──────────────────────────────────────────────────────────────
+  private buildPause(): void {
+    const s = this.screen("pause");
+    const card = el("div", "card", s);
+    el("h2", "card-title", card, "⏸ Пауза");
+    el("div", "subtitle", card, "Заявки подождут… чуть-чуть");
+    const resume = el("button", "btn btn-big", card, "▶ Продолжить (Esc)") as HTMLButtonElement;
+    resume.addEventListener("click", () => this.cb.onResume());
+    const quit = el("button", "btn", card, "Завершить смену досрочно") as HTMLButtonElement;
+    quit.addEventListener("click", () => this.cb.onToTitle());
+  }
+
+  showPause(v: boolean): void {
+    if (v) this.showScreen("pause");
+    else this.hideScreens();
+  }
+
+  // ─── Итоги смены ────────────────────────────────────────────────────────
+  showSummary(stats: Stats, money: number, best: number, isRecord: boolean): void {
+    let s = this.screens.get("summary");
+    if (s) s.remove();
+    s = this.screen("summary");
+    const card = el("div", "card", s);
+    el("div", "title-emoji", card, "🎆");
+    el("h2", "card-title", card, "Полночь! Смена окончена");
+    const rows = el("div", "summary-rows", card);
+    const avgQ = stats.done > 0 ? stats.qualitySum / stats.done : 0;
+    const stars = "★★★★★".slice(0, Math.round(avgQ * 5)) || "☆";
+    const row = (k: string, v: string) => {
+      const r = el("div", "summary-row", rows);
+      el("span", "summary-key", r, k);
+      el("span", "summary-val", r, v);
+    };
+    row("Заявок выполнено", String(stats.done));
+    row("Заявок упущено", String(stats.missed));
+    row("Заработано всего", `${stats.earned.toLocaleString("ru-RU")} ₽`);
+    row("…из них чаевые", `${stats.tips.toLocaleString("ru-RU")} ₽`);
+    row("Рейтинг диспетчера", `${stars} ${(avgQ * 100).toFixed(0)}%`);
+    if (isRecord) el("div", "record", card, `🏆 Новый рекорд: ${money.toLocaleString("ru-RU")} ₽!`);
+    else el("div", "subtitle", card, `Рекорд: ${best.toLocaleString("ru-RU")} ₽`);
+    const again = el("button", "btn btn-big", card, "🎅 Ещё одну смену") as HTMLButtonElement;
+    again.addEventListener("click", () => this.cb.onRestart());
+    this.showScreen("summary");
+    this.setHudVisible(false);
+  }
+
+  // ─── Карточка заявки ────────────────────────────────────────────────────
+  openJobModal(job: Job, sim: Sim): void {
+    this.closeJobModal();
+    this.modalJobId = job.id;
+    const m = el("div", "job-modal", this.root);
+    this.modal = m;
+
+    const head = el("div", "job-head", m);
+    el("span", "job-icon", head, job.tpl.icon);
+    const ht = el("div", "job-head-text", head);
+    el("div", "job-title", ht, job.tpl.title);
+    el("div", "job-city", ht, `📍 ${job.city.name}`);
+    el("p", "job-desc", m, job.tpl.desc);
+
+    const req = el("div", "job-req", m);
+    req.innerHTML =
+      `<span>Клиент говорит: <b>${workersWord(job.needWorkers)}</b></span>` +
+      (job.needTruck ? `<span>🚐 нужна газель</span>` : "") +
+      (job.needCart ? `<span>🛒 нужна тележка</span>` : "") +
+      `<span>💰 оплата <b>${job.pay.toLocaleString("ru-RU")} ₽</b> + чаевые</span>`;
+
+    // выбор грузчиков
+    let workers = job.needWorkers;
+    let truck = job.needTruck;
+    let cart = job.needCart;
+
+    const rowW = el("div", "job-row", m);
+    el("span", "job-row-label", rowW, "👷 Грузчики");
+    const stepper = el("div", "stepper", rowW);
+    const minus = el("button", "btn btn-step", stepper, "−") as HTMLButtonElement;
+    const wVal = el("span", "stepper-val", stepper, String(workers));
+    const plus = el("button", "btn btn-step", stepper, "+") as HTMLButtonElement;
+
+    const rowT = el("div", "job-row", m);
+    const truckBtn = toggle(rowT, "🚐 Газель", truck);
+    const cartBtn = toggle(rowT, "🛒 Тележка", cart);
+
+    const tipEl = el("div", "job-tip", m, "");
+    const refresh = () => {
+      setText(wVal, String(workers));
+      const { quality } = Sim.evaluate(job, { workers, truck, cart });
+      const tip = Math.round(job.pay * GAME.TIP_RATE * quality);
+      const cls = quality > 0.85 ? "good" : quality > 0.6 ? "mid" : "bad";
+      tipEl.className = `job-tip ${cls}`;
+      const msg =
+        quality >= 0.99 ? "Идеальный подбор!" :
+        quality > 0.85 ? "Отличный подбор" :
+        quality > 0.6 ? "Сойдёт, но клиент привередничает" :
+        "Клиент будет недоволен…";
+      setText(tipEl, `${msg} Чаевые ≈ ${tip.toLocaleString("ru-RU")} ₽`);
+      send.disabled = sim.idleCrews().length === 0;
+    };
+    minus.addEventListener("click", () => { if (workers > 1) { workers--; refresh(); } });
+    plus.addEventListener("click", () => { if (workers < 4) { workers++; refresh(); } });
+    truckBtn.addEventListener("click", () => { truck = !truck; truckBtn.classList.toggle("on", truck); refresh(); });
+    cartBtn.addEventListener("click", () => { cart = !cart; cartBtn.classList.toggle("on", cart); refresh(); });
+
+    const actions = el("div", "job-actions", m);
+    const send = el("button", "btn btn-big", actions, "🚐 Отправить бригаду") as HTMLButtonElement;
+    const later = el("button", "btn", actions, "Позже") as HTMLButtonElement;
+    send.addEventListener("click", () => {
+      this.cb.onAssign(job.id, workers, truck, cart);
+      this.closeJobModal();
+    });
+    later.addEventListener("click", () => this.closeJobModal());
+    refresh();
+  }
+
+  /** Если заявка из открытой карточки исчезла — закрыть. Возвращает id открытой заявки. */
+  modalJob(): number | null {
+    return this.modalJobId;
+  }
+
+  closeJobModal(): void {
+    this.modal?.remove();
+    this.modal = null;
+    this.modalJobId = null;
+  }
+
+  // ─── Тосты ──────────────────────────────────────────────────────────────
+  toast(text: string, kind: "info" | "good" | "warn" = "info"): void {
+    const t = el("div", `toast ${kind}`, this.toastBox, text);
+    window.setTimeout(() => t.classList.add("show"), 16);
+    window.setTimeout(() => {
+      t.classList.remove("show");
+      window.setTimeout(() => t.remove(), 400);
+    }, 3200);
+  }
+
+  // ─── Экраны ─────────────────────────────────────────────────────────────
+  private screen(name: string): HTMLElement {
+    const s = el("div", "screen", this.root);
+    this.screens.set(name, s);
+    return s;
+  }
+
+  private showScreen(name: string): void {
+    this.hideScreens();
+    this.screens.get(name)?.classList.add("visible");
+  }
+
+  hideScreens(): void {
+    for (const s of this.screens.values()) s.classList.remove("visible");
+  }
+}
+
+function toggle(parent: HTMLElement, label: string, on: boolean): HTMLButtonElement {
+  const b = el("button", `btn btn-toggle${on ? " on" : ""}`, parent, label) as HTMLButtonElement;
+  return b;
+}
+
+function workersWord(n: number): string {
+  return n === 1 ? "1 грузчик" : `${n} грузчика`;
+}
