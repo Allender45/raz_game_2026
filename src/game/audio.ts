@@ -44,10 +44,16 @@ const MELODY: [number, number][] = [
 ];
 const BEAT = 0.24;
 
+/** Игровой фон: тихие «колокольчики» по пентатонике + редкий мягкий бас. Генеративно, без повторов. */
+const SHIFT_SCALE = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5]; // C5 D5 E5 G5 A5 C6
+const SHIFT_BASS = [130.81, 196.0]; // C3, G3
+
 export class AudioSystem {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private musicTimer: number | null = null;
+  private musicMode: "bells" | "shift" | null = null;
+  private shiftNote = 2; // позиция в пентатонике для генеративного фона
   private disposed = false;
   muted = false;
 
@@ -168,9 +174,14 @@ export class AudioSystem {
     }
   }
 
-  /** Тихая «музыкальная шкатулка» в цикле — для титула и итогов. */
-  startMusic(): void {
-    if (this.disposed || this.musicTimer !== null) return;
+  /** Музыка: "bells" — Jingle Bells на титуле и итогах, "shift" — тихий генеративный фон в игре. */
+  startMusic(mode: "bells" | "shift" = "bells"): void {
+    if (this.disposed) return;
+    if (this.musicTimer !== null) {
+      if (this.musicMode === mode) return; // уже играет нужная
+      this.stopMusic();
+    }
+    this.musicMode = mode;
     const ctx = this.ensureCtx();
     let step = 0;
     let nextAt = ctx.currentTime + 0.1;
@@ -178,9 +189,23 @@ export class AudioSystem {
       if (this.disposed || this.musicTimer === null) return;
       const now = ctx.currentTime;
       while (nextAt < now + 0.6) {
-        const [freq, beats] = MELODY[step % MELODY.length];
-        if (!this.muted) this.tone("triangle", freq, freq, nextAt, beats * BEAT * 0.92, 0.09);
-        nextAt += beats * BEAT;
+        if (this.musicMode === "bells") {
+          const [freq, beats] = MELODY[step % MELODY.length];
+          if (!this.muted) this.tone("triangle", freq, freq, nextAt, beats * BEAT * 0.92, 0.09);
+          nextAt += beats * BEAT;
+        } else {
+          // смена: редкие колокольчики, гуляющие по пентатонике вверх-вниз
+          if (!this.muted) {
+            if (Math.random() < 0.72) {
+              this.shiftNote = Math.max(0, Math.min(SHIFT_SCALE.length - 1, this.shiftNote + [-2, -1, -1, 1, 1, 2][(Math.random() * 6) | 0]));
+              this.tone("sine", SHIFT_SCALE[this.shiftNote], SHIFT_SCALE[this.shiftNote], nextAt, 0.5, 0.055);
+            }
+            if (step % 8 === 0) {
+              this.tone("sine", SHIFT_BASS[(step / 8) % 2 | 0], SHIFT_BASS[(step / 8) % 2 | 0], nextAt, 1.1, 0.05);
+            }
+          }
+          nextAt += 0.34;
+        }
         step++;
       }
       this.musicTimer = window.setTimeout(tick, 200);
@@ -193,5 +218,6 @@ export class AudioSystem {
       clearTimeout(this.musicTimer);
       this.musicTimer = null;
     }
+    this.musicMode = null;
   }
 }

@@ -404,9 +404,9 @@ export class Sim {
       tpl,
       needWorkers: Math.round(lerp(tpl.minWorkers, tpl.maxWorkers)),
       needTruck: this.rnd() < tpl.truckChance,
-      // опции требуются только если куплены в магазине — иначе заявки будут невыполнимы
-      needTools: this.ownedShop.includes("tools") && this.rnd() < tpl.toolsChance,
-      needCrane: this.ownedShop.includes("crane") && this.rnd() < tpl.craneChance,
+      // инструменты и кран требуются независимо от покупок: не купил — такие заявки провалишь
+      needTools: this.rnd() < tpl.toolsChance,
+      needCrane: this.rnd() < tpl.craneChance,
       pay: Math.round(lerp(tpl.minPay, tpl.maxPay) * (1 + city.w * 0.04)),
       workTime: lerp(tpl.minWork, tpl.maxWork),
       age: 0,

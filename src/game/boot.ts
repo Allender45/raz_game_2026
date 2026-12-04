@@ -78,7 +78,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
       const isRecord = money > best;
       if (isRecord) highScore.set(money);
       fsm.transition("gameover");
-      audio.startMusic();
+      audio.startMusic("bells");
       ui.hideCrisis();
       ui.closeCrisisModal();
       ui.closeShopModal();
@@ -189,13 +189,14 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
   function startPlaying(): void {
     ui.hideScreens();
     ui.setHudVisible(true);
-    audio.stopMusic();
+    audio.startMusic("shift"); // в смене — тихий фон вместо тишины
     audio.sfx("click");
     if (!fsm.is("playing")) fsm.transition("playing");
   }
 
   ui.setMuted(audio.muted);
   ui.showTitle(highScore.get());
+  audio.startMusic("bells"); // на титуле — Jingle Bells (зазвучит после первого клика)
 
   // ── ввод: мышь/тач по маркерам, клавиши ────────────────────────────────
   let mouseX = -1, mouseY = -1;
