@@ -206,7 +206,6 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     // 2) ближайший открытый маркер
     let best: number | null = null;
     bestD = hitR;
-    let bestD = hitR;
     for (const job of sim.openJobs()) {
       const s = renderer.toScreen(job.city.x, job.city.y);
       const dpr = canvas.width / (canvas.clientWidth || canvas.width);
@@ -313,12 +312,13 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
   // отладочный хук для автотестов (не влияет на игру)
   window.__gameDebug = {
     openJobs: () => sim.openJobs().map((j) => ({ id: j.id, city: { x: j.city.x, y: j.city.y }, tpl: { title: j.tpl.title } })),
-    crews: () => sim.crews.map((c) => ({ state: c.state as string })),
+    crews: () => sim.crews.map((c) => ({ id: c.id, state: c.state as string })),
     money: () => sim.money,
     state: () => fsm.state,
     toScreen: (x, y) => renderer.toScreen(x, y),
     dpr: () => canvas.width / (canvas.clientWidth || canvas.width || 1),
     fastForward: () => { sim.time = 239.5; },
+    rawSim: () => sim,
   };
 
   current = {
