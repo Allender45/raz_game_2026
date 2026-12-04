@@ -33,6 +33,22 @@ export const GAME = {
   CREW_SPEED: 65,
   /** Доля чаевых от оплаты при идеальном подборе. */
   TIP_RATE: 0.5,
+  /** Рост цены найма каждой следующей бригады. */
+  HIRE_GROWTH: 1.5,
+  /** Шанс, что бригада не доедет до заявки. */
+  ACCIDENT_CHANCE: 0.2,
+  /** Сколько стоит «добавить чаевых» (доля от оплаты заказа, вычитается из выгоды). */
+  TIP_BONUS_COST_RATE: 0.2,
+  /** Дебаф неработоспособности после «отправить другую бригаду», сек. */
+  REPAIR_TIME: 30,
+  /** Глобальные кризисы: первая проверка, интервал, шанс, длительность. */
+  CRISIS_FIRST_MIN: 45,
+  CRISIS_FIRST_MAX: 75,
+  CRISIS_GAP_MIN: 45,
+  CRISIS_GAP_MAX: 80,
+  CRISIS_CHANCE: 0.6,
+  CRISIS_DUR_MIN: 12,
+  CRISIS_DUR_MAX: 18,
 } as const;
 
 export const QUALITY = {

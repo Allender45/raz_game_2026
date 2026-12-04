@@ -409,3 +409,61 @@ body,
   .job-modal { right: 10px; left: 10px; width: auto; top: 84px; }
   .hud { top: 26px; left: 8px; right: 8px; }
 }
+
+/* ── Кризис бригады и глобальный кризис ──────────────── */
+
+.crisis-modal {
+  border-color: rgba(255, 83, 64, 0.6);
+}
+
+.crisis-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.crisis-actions .btn {
+  text-align: left;
+}
+
+.crisis-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+}
+
+.crisis-card {
+  background: rgba(28, 24, 34, 0.96);
+  border: 1px solid rgba(255, 83, 64, 0.55);
+  border-radius: 22px;
+  padding: 30px 40px;
+  max-width: 540px;
+  width: calc(100% - 48px);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.6), 0 0 40px rgba(255, 83, 64, 0.25);
+  animation: card-in 0.25s ease-out;
+}
+
+.crisis-title {
+  font-size: 24px;
+  color: #ff8f80;
+}
+
+.crisis-desc {
+  font-size: 15px;
+  line-height: 1.55;
+  color: #e8d9cf;
+}
+
+.crisis-countdown {
+  font-size: 14px;
+  font-weight: 700;
+  color: #ffd76a;
+}

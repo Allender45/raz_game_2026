@@ -110,6 +110,7 @@ export class Renderer {
     crews: Crew[],
     floats: { x: number; y: number; text: string; color: string; t: number }[],
     hoverJobId: number | null,
+    crisisActive: boolean,
   ): void {
     this.time += dt;
     const { ctx, cw, ch } = this;
@@ -240,6 +241,47 @@ export class Renderer {
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText("👷", s.x, s.y);
+      } else if (c.state === "accident") {
+        // авария: пульсирующая красная рамка и иконка — кликабельно
+        const pulse = 1 + 0.18 * Math.sin(this.time * 8);
+        const gr = 22 * baseR * pulse;
+        ctx.globalAlpha = 0.7;
+        ctx.drawImage(this.glowSprite, s.x - gr, s.y - gr, gr * 2, gr * 2);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = "#ff5340";
+        ctx.strokeStyle = "#ffffffcc";
+        ctx.lineWidth = Math.max(1.5, 2 * baseR);
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, 13 * baseR * pulse, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.font = `${Math.round(15 * baseR)}px "Segoe UI Emoji", system-ui`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("💥", s.x, s.y);
+        ctx.font = `${Math.round(10.5 * baseR)}px system-ui, sans-serif`;
+        ctx.fillStyle = "#ffc4bc";
+        ctx.shadowColor = "#000a";
+        ctx.shadowBlur = 3;
+        ctx.fillText(c.name.replace("Бригада ", ""), s.x, s.y + 20 * baseR);
+        ctx.shadowBlur = 0;
+      } else if (c.state === "repair") {
+        // дебаф неработоспособности: прогресс-ринг ремонта
+        const p = 1 - c.repairLeft / 30;
+        const r = 12 * baseR;
+        ctx.strokeStyle = "#ffffff30";
+        ctx.lineWidth = 3 * baseR;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = "#ffb020";
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, r, -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2);
+        ctx.stroke();
+        ctx.font = `${Math.round(13 * baseR)}px "Segoe UI Emoji", system-ui`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("🔧", s.x, s.y);
       } else {
         const bounce = c.state === "travel" ? Math.sin(this.time * 12) * 1.8 * baseR : 0;
         // свечение фар в пути
@@ -285,6 +327,12 @@ export class Renderer {
       ctx.shadowBlur = 0;
     }
     ctx.globalAlpha = 1;
+
+    // глобальный кризис: карта сереет и неактивна
+    if (crisisActive) {
+      ctx.fillStyle = "rgba(140,150,165,0.42)";
+      ctx.fillRect(0, 0, cw, ch);
+    }
 
     // гирлянда по верхнему краю
     this.renderGarland();

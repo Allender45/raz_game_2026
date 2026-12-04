@@ -48,7 +48,7 @@ export interface Job {
   state: JobState;
 }
 
-export type CrewState = "idle" | "travel" | "work";
+export type CrewState = "idle" | "travel" | "work" | "accident" | "repair";
 
 export interface Crew {
   id: number;
@@ -73,6 +73,23 @@ export interface Crew {
   workers: number;
   truck: boolean;
   cart: boolean;
+  // кризис бригады
+  accidentAt: number; // доля маршрута (0..1), где случится авария; -1 = без аварии
+  crisisEvent: string; // текст события при аварии
+  crisisCost: number; // сколько вычесть из выгоды заказа (чаевые водителю)
+  qualityPenalty: number; // множитель настроения (пнуть → ворчат)
+  repairLeft: number; // дебаф неработоспособности после «отправить другую»
+}
+
+/** Глобальный кризис, блокирующий карту. */
+export interface MapCrisis {
+  id: string;
+  title: string;
+  desc: string;
+  upgrade: string; // название улучшения
+  cost: number;
+  left: number; // сек до конца
+  dur: number; // всего сек
 }
 
 export interface FloatText {

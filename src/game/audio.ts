@@ -10,7 +10,10 @@ export type SfxId =
   | "missed"  // заявка ушла
   | "hire"    // наняли бригаду
   | "click"   // клик по интерфейсу
-  | "midnight"; // бой курантов в конце смены
+  | "midnight" // бой курантов в конце смены
+  | "accident" // бригада не доехала
+  | "alarm"   // глобальный кризис
+  | "fix";    // кризис решён
 
 const MUTE_KEY = "game.muted";
 
@@ -142,6 +145,20 @@ export class AudioSystem {
           this.tone("sine", 196, 196, t + i * 0.9, 0.8, 0.4);
           this.tone("sine", 392, 392, t + i * 0.9, 0.5, 0.15);
         }
+        break;
+      case "accident": // удар и скрежет
+        this.tone("sawtooth", 140, 40, t, 0.25, 0.3);
+        this.tone("square", 90, 60, t + 0.12, 0.2, 0.2);
+        break;
+      case "alarm": // тревожная сирена, два гудка
+        for (const off of [0, 0.5]) {
+          this.tone("sawtooth", 440, 620, t + off, 0.4, 0.16);
+        }
+        break;
+      case "fix": // всё починили — подъёмная фанфара
+        this.tone("triangle", 392, 392, t, 0.09, 0.18);
+        this.tone("triangle", 523, 523, t + 0.09, 0.09, 0.18);
+        this.tone("triangle", 659, 659, t + 0.18, 0.16, 0.2);
         break;
     }
   }

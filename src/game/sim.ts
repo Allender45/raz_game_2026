@@ -4,8 +4,8 @@
  */
 
 import { GAME } from "./config";
-import { crewName, JOB_TEMPLATES, mulberry32 } from "./data";
-import type { City, Crew, FloatText, Job, MapData, Stats } from "./types";
+import { ACCIDENT_EVENTS, crewName, JOB_TEMPLATES, MAP_CRISES, mulberry32 } from "./data";
+import type { City, Crew, FloatText, Job, MapCrisis, MapData, Stats } from "./types";
 
 export interface SimEvents {
   onJobSpawn: (job: Job) => void;
@@ -13,6 +13,9 @@ export interface SimEvents {
   onCrewArrived: (crew: Crew, job: Job) => void;
   onJobDone: (job: Job, crew: Crew, total: number, tip: number, quality: number) => void;
   onShiftEnd: (stats: Stats) => void;
+  onAccident: (crew: Crew, job: Job) => void;
+  onCrisisStart: (crisis: MapCrisis) => void;
+  onCrisisEnd: (mode: "wait" | "buy") => void;
 }
 
 export interface Assignment {
@@ -39,6 +42,7 @@ export class Sim {
   constructor(map: MapData, seed = (Date.now() % 2147483647) | 0) {
     this.map = map;
     this.rnd = mulberry32(seed === 0 ? 1 : seed);
+    this.crisisTimer = GAME.CRISIS_FIRST_MIN + this.rnd() * (GAME.CRISIS_FIRST_MAX - GAME.CRISIS_FIRST_MIN);
     // стартовые бригады базируются в разных концах страны
     const bases = this.pickBases(GAME.START_CREWS);
     for (let i = 0; i < GAME.START_CREWS; i++) {
@@ -69,6 +73,7 @@ export class Sim {
       t: 0, dur: 0,
       workLeft: 0, workTotal: 0,
       workers: 0, truck: false, cart: false,
+      accidentAt: -1, crisisEvent: "", crisisCost: 0, qualityPenalty: 1, repairLeft: 0,
     };
   }
 
@@ -93,12 +98,18 @@ export class Sim {
   }
 
   canHire(): boolean {
-    return this.crews.length < GAME.MAX_CREWS && this.money >= GAME.HIRE_COST;
+    return this.crews.length < GAME.MAX_CREWS && this.money >= this.hireCost();
+  }
+
+  /** Цена следующей бригады: каждая дороже предыдущей. */
+  hireCost(): number {
+    const n = this.crews.length - GAME.START_CREWS;
+    return Math.round(GAME.HIRE_COST * Math.pow(GAME.HIRE_GROWTH, n) / 10) * 10;
   }
 
   hire(): Crew | null {
     if (!this.canHire()) return null;
-    this.money -= GAME.HIRE_COST;
+    this.money -= this.hireCost();
     // новая бригада появляется в самом крупном городе без бригады
     const busy = new Set(this.crews.map((c) => nearestCity(this.map, c.x, c.y).name));
     const spot = [...this.map.cities].sort((a, b) => b.w - a.w).find((c) => !busy.has(c.name))
@@ -159,20 +170,86 @@ export class Sim {
     const ev = Sim.evaluate(job, a);
     crew.workTotal = ev.workTime;
     crew.workLeft = ev.workTime;
+    // шанс кризиса в пути: где-то на 30–65% маршрута
+    crew.accidentAt = this.rnd() < GAME.ACCIDENT_CHANCE ? 0.3 + this.rnd() * 0.35 : -1;
+    crew.crisisEvent = "";
+    crew.crisisCost = 0;
+    crew.qualityPenalty = 1;
     return true;
   }
+
+  /** Разрешить кризис бригады: пнуть / добавить чаевых / отправить другую. */
+  resolveCrisis(crewId: number, action: "kick" | "tip" | "rescue"): { ok: boolean; cost?: number } {
+    const crew = this.crews.find((c) => c.id === crewId);
+    if (!crew || crew.state !== "accident") return { ok: false };
+    const job = this.jobs.find((j) => j.id === crew.jobId);
+    if (!job) return { ok: false };
+    if (action === "kick") {
+      crew.qualityPenalty = 0.9; // ворчат всю оставшуюся дорогу
+      crew.state = "travel";
+      return { ok: true };
+    }
+    if (action === "tip") {
+      crew.crisisCost = Math.round(job.pay * GAME.TIP_BONUS_COST_RATE);
+      crew.state = "travel";
+      return { ok: true, cost: crew.crisisCost };
+    }
+    // rescue: эта бригада уходит на «ремонт», заявка снова открыта
+    job.state = "open";
+    crew.jobId = null;
+    crew.state = "repair";
+    crew.repairLeft = GAME.REPAIR_TIME;
+    return { ok: true };
+  }
+
+  /** Купить улучшение: кризис снимается и больше не возвращается в этой смене. */
+  buyUpgrade(): boolean {
+    const c = this.crisis;
+    if (!c || this.money < c.cost) return false;
+    this.money -= c.cost;
+    this.ownedUpgrades.push(c.id);
+    this.crisis = null;
+    return true;
+  }
+
+  crisis: MapCrisis | null = null;
+  ownedUpgrades: string[] = [];
+  private crisisTimer = 0;
 
   update(dt: number, ev: SimEvents): void {
     if (this.over) return;
     this.time += dt;
 
-    // спавн заявок: темп растёт к концу смены
-    this.spawnTimer -= dt;
-    if (this.spawnTimer <= 0) {
-      const p = this.shiftProgress;
-      this.spawnTimer = GAME.SPAWN_INTERVAL_START + (GAME.SPAWN_INTERVAL_END - GAME.SPAWN_INTERVAL_START) * p;
-      this.spawnTimer *= 0.75 + this.rnd() * 0.5;
-      if (this.openJobs().length < GAME.MAX_OPEN_JOBS) this.spawnJob(ev);
+    // спавн заявок: темп растёт к концу смены; во время глобального кризиса заявки не доходят
+    if (!this.crisis) {
+      this.spawnTimer -= dt;
+      if (this.spawnTimer <= 0) {
+        const p = this.shiftProgress;
+        this.spawnTimer = GAME.SPAWN_INTERVAL_START + (GAME.SPAWN_INTERVAL_END - GAME.SPAWN_INTERVAL_START) * p;
+        this.spawnTimer *= 0.75 + this.rnd() * 0.5;
+        if (this.openJobs().length < GAME.MAX_OPEN_JOBS) this.spawnJob(ev);
+      }
+    }
+
+    // глобальный кризис: планирование и отсчёт
+    if (this.crisis) {
+      this.crisis.left -= dt;
+      if (this.crisis.left <= 0) {
+        this.crisis = null;
+        ev.onCrisisEnd("wait");
+      }
+    } else {
+      this.crisisTimer -= dt;
+      if (this.crisisTimer <= 0) {
+        this.crisisTimer = GAME.CRISIS_GAP_MIN + this.rnd() * (GAME.CRISIS_GAP_MAX - GAME.CRISIS_GAP_MIN);
+        const available = MAP_CRISES.filter((d) => !this.ownedUpgrades.includes(d.id));
+        if (available.length > 0 && this.rnd() < GAME.CRISIS_CHANCE) {
+          const def = available[(this.rnd() * available.length) | 0];
+          const dur = GAME.CRISIS_DUR_MIN + this.rnd() * (GAME.CRISIS_DUR_MAX - GAME.CRISIS_DUR_MIN);
+          this.crisis = { ...def, left: dur, dur };
+          ev.onCrisisStart(this.crisis);
+        }
+      }
     }
 
     // старение и уход заявок
@@ -188,10 +265,19 @@ export class Sim {
       }
     }
 
-    // бригады: дорога и работа
+    // бригады: дорога, аварии, ремонт и работа
     for (const crew of this.crews) {
       if (crew.state === "travel") {
         crew.t += dt / crew.dur;
+        // кризис в пути: останавливаемся и ждём решения диспетчера
+        if (crew.accidentAt >= 0 && crew.t >= crew.accidentAt) {
+          crew.accidentAt = -1;
+          crew.crisisEvent = ACCIDENT_EVENTS[(this.rnd() * ACCIDENT_EVENTS.length) | 0];
+          crew.state = "accident";
+          const job = this.jobs.find((j) => j.id === crew.jobId);
+          if (job) ev.onAccident(crew, job);
+        }
+        if (crew.state !== "travel") continue;
         if (crew.t >= 1) {
           crew.t = 1;
           crew.x = crew.toX; crew.y = crew.toY;
@@ -203,14 +289,21 @@ export class Sim {
           const q = bez(crew.fromY, crew.ctrlY, crew.toY, crew.t);
           crew.x = p; crew.y = q;
         }
+      } else if (crew.state === "repair") {
+        crew.repairLeft -= dt;
+        if (crew.repairLeft <= 0) {
+          crew.repairLeft = 0;
+          crew.state = "idle";
+        }
       } else if (crew.state === "work") {
         crew.workLeft -= dt;
         if (crew.workLeft <= 0) {
           const job = this.jobs.find((j) => j.id === crew.jobId);
           if (job) {
-            const { quality } = Sim.evaluate(job, { workers: crew.workers, truck: crew.truck, cart: crew.cart });
+            const ev0 = Sim.evaluate(job, { workers: crew.workers, truck: crew.truck, cart: crew.cart });
+            const quality = ev0.quality * crew.qualityPenalty;
             const tip = Math.round(job.pay * GAME.TIP_RATE * quality);
-            const total = job.pay + tip;
+            const total = Math.max(0, job.pay + tip - crew.crisisCost);
             this.money += total;
             this.stats.earned += total;
             this.stats.tips += tip;
@@ -222,6 +315,8 @@ export class Sim {
           }
           crew.state = "idle";
           crew.jobId = null;
+          crew.crisisCost = 0;
+          crew.qualityPenalty = 1;
         }
       }
     }

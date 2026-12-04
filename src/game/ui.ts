@@ -5,7 +5,7 @@
 
 import { GAME } from "./config";
 import { Sim } from "./sim";
-import type { Job, Stats } from "./types";
+import type { Crew, Job, MapCrisis, Stats } from "./types";
 
 export interface UICallbacks {
   onStart: () => void;
@@ -15,6 +15,8 @@ export interface UICallbacks {
   onToTitle: () => void;
   onHire: () => void;
   onAssign: (jobId: number, workers: number, truck: boolean, cart: boolean) => void;
+  onResolveCrisis: (crewId: number, action: "kick" | "tip" | "rescue") => void;
+  onBuyUpgrade: () => void;
   onMuteToggle: () => boolean; // возвращает новое состояние muted
 }
 
@@ -67,7 +69,7 @@ export class UI {
     this.hudTips = el("span", "hud-value", left, "0");
 
     const right = el("div", "hud-group", this.hud);
-    this.hireBtn = el("button", "btn btn-small", right, `Нанять бригаду · ${GAME.HIRE_COST}₽`) as HTMLButtonElement;
+    this.hireBtn = el("button", "btn btn-small", right, "Нанять бригаду") as HTMLButtonElement;
     this.hireBtn.addEventListener("click", () => this.cb.onHire());
     const pauseBtn = el("button", "btn btn-small", right, "⏸") as HTMLButtonElement;
     pauseBtn.title = "Пауза (Esc)";
@@ -80,11 +82,12 @@ export class UI {
     });
   }
 
-  syncHud(money: number, clock: string, freeCrews: number, totalCrews: number, tips: number, canHire: boolean): void {
+  syncHud(money: number, clock: string, freeCrews: number, totalCrews: number, tips: number, canHire: boolean, hireCost: number, hireMaxed: boolean): void {
     setText(this.hudMoney, `${money.toLocaleString("ru-RU")} ₽`);
     setText(this.hudClock, clock);
     setText(this.hudCrews, `${freeCrews}/${totalCrews} своб.`);
     setText(this.hudTips, `${tips.toLocaleString("ru-RU")} ₽`);
+    setText(this.hireBtn, hireMaxed ? "Все бригады наняты" : `Нанять бригаду · ${hireCost.toLocaleString("ru-RU")} ₽`);
     const dis = !canHire;
     if (this.hireBtn.disabled !== dis) this.hireBtn.disabled = dis;
   }
@@ -194,10 +197,10 @@ export class UI {
       (job.needCart ? `<span>🛒 нужна тележка</span>` : "") +
       `<span>💰 оплата <b>${job.pay.toLocaleString("ru-RU")} ₽</b> + чаевые</span>`;
 
-    // выбор грузчиков
-    let workers = job.needWorkers;
-    let truck = job.needTruck;
-    let cart = job.needCart;
+    // выбор грузчиков: минимальная комплектация по умолчанию — диспетчер сам решает, во что вложиться
+    let workers = 1;
+    let truck = false;
+    let cart = false;
 
     const rowW = el("div", "job-row", m);
     el("span", "job-row-label", rowW, "👷 Грузчики");
@@ -250,6 +253,79 @@ export class UI {
     this.modal?.remove();
     this.modal = null;
     this.modalJobId = null;
+  }
+
+  // ─── Карточка кризиса бригады ───────────────────────────────────────────
+  private crisisCrewId: number | null = null;
+
+  openCrisisModal(crew: Crew, jobTitle: string, tipCost: number): void {
+    this.closeCrisisModal();
+    this.crisisCrewId = crew.id;
+    const m = el("div", "job-modal crisis-modal", this.root);
+    this.crisisModalEl = m;
+    const head = el("div", "job-head", m);
+    el("span", "job-icon", head, "💥");
+    const ht = el("div", "job-head-text", head);
+    el("div", "job-title", ht, "Кризис в пути!");
+    el("div", "job-city", ht, `${crew.name} · заявка «${jobTitle}»`);
+    el("p", "job-desc", m, crew.crisisEvent);
+
+    const actions = el("div", "crisis-actions", m);
+    const kick = el("button", "btn", actions, "🦶 Пнуть — бесплатно, но −настроение") as HTMLButtonElement;
+    const tip = el("button", "btn", actions, `💸 Добавить чаевых — минус ${tipCost.toLocaleString("ru-RU")} ₽ выгоды`) as HTMLButtonElement;
+    const rescue = el("button", "btn btn-big", actions, "🚐 Отправить другую бригаду (эта чинится 30 сек)") as HTMLButtonElement;
+    kick.addEventListener("click", () => { this.cb.onResolveCrisis(crew.id, "kick"); this.closeCrisisModal(); });
+    tip.addEventListener("click", () => { this.cb.onResolveCrisis(crew.id, "tip"); this.closeCrisisModal(); });
+    rescue.addEventListener("click", () => { this.cb.onResolveCrisis(crew.id, "rescue"); this.closeCrisisModal(); });
+  }
+
+  private crisisModalEl: HTMLElement | null = null;
+
+  crisisCrew(): number | null {
+    return this.crisisCrewId;
+  }
+
+  closeCrisisModal(): void {
+    this.crisisModalEl?.remove();
+    this.crisisModalEl = null;
+    this.crisisCrewId = null;
+  }
+
+  // ─── Глобальный кризис (карта заблокирована) ────────────────────────────
+  private crisisOverlay: HTMLElement | null = null;
+  private crisisCountdown: HTMLElement | null = null;
+  private crisisBuyBtn: HTMLButtonElement | null = null;
+
+  showCrisis(c: MapCrisis, money: number): void {
+    this.hideCrisis();
+    const o = el("div", "crisis-overlay", this.root);
+    this.crisisOverlay = o;
+    const card = el("div", "crisis-card", o);
+    el("div", "title-emoji", card, "🚨");
+    el("h2", "crisis-title", card, c.title);
+    el("p", "crisis-desc", card, c.desc);
+    this.crisisCountdown = el("div", "crisis-countdown", card, "");
+    const actions = el("div", "crisis-actions", card);
+    const wait = el("button", "btn", actions, "☕ Подождать, авось пронесёт") as HTMLButtonElement;
+    wait.disabled = true;
+    this.crisisBuyBtn = el("button", "btn btn-big", actions, `💳 ${c.upgrade} — ${c.cost.toLocaleString("ru-RU")} ₽`) as HTMLButtonElement;
+    this.crisisBuyBtn.addEventListener("click", () => this.cb.onBuyUpgrade());
+    el("div", "hint", card, "Улучшение снимает этот кризис навсегда — до конца смены его больше не будет.");
+    this.syncCrisis(c.left, money, c.cost);
+  }
+
+  syncCrisis(left: number, money: number, cost: number): void {
+    if (this.crisisCountdown) setText(this.crisisCountdown, `Связь восстановится через ${Math.ceil(left)} сек`);
+    if (this.crisisBuyBtn && this.crisisBuyBtn.disabled !== money < cost) {
+      this.crisisBuyBtn.disabled = money < cost;
+    }
+  }
+
+  hideCrisis(): void {
+    this.crisisOverlay?.remove();
+    this.crisisOverlay = null;
+    this.crisisCountdown = null;
+    this.crisisBuyBtn = null;
   }
 
   // ─── Тосты ──────────────────────────────────────────────────────────────
