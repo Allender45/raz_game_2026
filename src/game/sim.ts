@@ -4,7 +4,7 @@
  */
 
 import { GAME } from "./config";
-import { ACCIDENT_EVENTS, crewName, JOB_TEMPLATES, MAP_CRISES, mulberry32 } from "./data";
+import { ACCIDENT_EVENTS, crewName, FAIL_REBUKES, JOB_TEMPLATES, MAP_CRISES, mulberry32, SHOP_ITEMS } from "./data";
 import type { City, Crew, FloatText, Job, MapCrisis, MapData, Stats } from "./types";
 
 export interface SimEvents {
@@ -12,6 +12,7 @@ export interface SimEvents {
   onJobExpired: (job: Job) => void;
   onCrewArrived: (crew: Crew, job: Job) => void;
   onJobDone: (job: Job, crew: Crew, total: number, tip: number, quality: number) => void;
+  onJobFailed: (job: Job, crew: Crew, rebuke: string) => void;
   onShiftEnd: (stats: Stats) => void;
   onAccident: (crew: Crew, job: Job) => void;
   onCrisisStart: (crisis: MapCrisis) => void;
@@ -21,7 +22,9 @@ export interface SimEvents {
 export interface Assignment {
   workers: number;
   truck: boolean;
-  cart: boolean;
+  tools: boolean;
+  crane: boolean;
+  foreman: boolean;
 }
 
 export class Sim {
@@ -33,7 +36,7 @@ export class Sim {
   jobs: Job[] = [];
   crews: Crew[] = [];
   floats: FloatText[] = [];
-  stats: Stats = { earned: 0, tips: 0, done: 0, missed: 0, qualitySum: 0 };
+  stats: Stats = { earned: 0, tips: 0, done: 0, missed: 0, failed: 0, qualitySum: 0 };
 
   private spawnTimer = 2.2; // первая заявка почти сразу
   private nextJobId = 1;
@@ -72,7 +75,7 @@ export class Sim {
       fromX: 0, fromY: 0, toX: 0, toY: 0, ctrlX: 0, ctrlY: 0,
       t: 0, dur: 0,
       workLeft: 0, workTotal: 0,
-      workers: 0, truck: false, cart: false,
+      workers: 0, truck: false, tools: false, crane: false, foreman: false,
       accidentAt: -1, crisisEvent: "", crisisCost: 0, qualityPenalty: 1, repairLeft: 0,
     };
   }
@@ -120,22 +123,25 @@ export class Sim {
     return crew;
   }
 
-  /** Оценка качества подбора (0..1+) и фактическое время работы. */
+  /** Хватает ли комплектации, чтобы вообще выполнить заявку. */
+  static canFulfill(job: Job, a: Assignment): boolean {
+    return a.workers >= job.needWorkers
+      && (!job.needTruck || a.truck)
+      && (!job.needTools || a.tools)
+      && (!job.needCrane || a.crane);
+  }
+
+  /** Оценка качества подбора (0..1+) и фактическое время работы. Вызывается только для выполнимых заявок. */
   static evaluate(job: Job, a: Assignment): { quality: number; workTime: number } {
     let q = 1;
-    if (a.workers < job.needWorkers) {
-      q *= 0.4 + 0.6 * (a.workers / job.needWorkers); // нехватка — главный штраф
-    } else if (a.workers > job.needWorkers) {
+    if (a.workers > job.needWorkers) {
       q *= Math.max(0.75, 1 - 0.08 * (a.workers - job.needWorkers)); // лишние руки — перерасход
     }
-    if (job.needTruck && !a.truck) q *= 0.6;
-    if (job.needCart && !a.cart) q *= 0.75;
+    if (a.foreman) q *= 1 + GAME.FOREMAN_TIP_BONUS; // трезвый бригадир повышает чаевые
     if (a.truck && !job.needTruck) q *= 0.96; // зря жжём бензин
-    if (a.cart && !job.needCart) q *= 0.98;
-    const slow = job.needWorkers / a.workers;
-    let wt = job.workTime * slow;
-    if (job.needTruck && !a.truck) wt *= 1.4;
-    if (job.needCart && !a.cart) wt *= 1.2;
+    if (a.tools && !job.needTools) q *= 0.98;
+    if (a.crane && !job.needCrane) q *= 0.98;
+    const wt = job.workTime * (job.needWorkers / a.workers);
     return { quality: q, workTime: wt };
   }
 
@@ -157,7 +163,9 @@ export class Sim {
     crew.jobId = job.id;
     crew.workers = a.workers;
     crew.truck = a.truck;
-    crew.cart = a.cart;
+    crew.tools = a.tools;
+    crew.crane = a.crane;
+    crew.foreman = a.foreman;
     crew.fromX = crew.x; crew.fromY = crew.y;
     crew.toX = job.city.x; crew.toY = job.city.y;
     // дуга: контрольная точка выше середины
@@ -170,8 +178,9 @@ export class Sim {
     const ev = Sim.evaluate(job, a);
     crew.workTotal = ev.workTime;
     crew.workLeft = ev.workTime;
-    // шанс кризиса в пути: где-то на 30–65% маршрута
-    crew.accidentAt = this.rnd() < GAME.ACCIDENT_CHANCE ? 0.3 + this.rnd() * 0.35 : -1;
+    // шанс кризиса в пути: где-то на 30–65% маршрута; трезвый бригадир резко снижает риск
+    const chance = GAME.ACCIDENT_CHANCE * (a.foreman ? GAME.FOREMAN_ACCIDENT_MULT : 1);
+    crew.accidentAt = this.rnd() < chance ? 0.3 + this.rnd() * 0.35 : -1;
     crew.crisisEvent = "";
     crew.crisisCost = 0;
     crew.qualityPenalty = 1;
@@ -210,13 +219,30 @@ export class Sim {
     this.ownedUpgrades.push(c.id);
     this.crisis = null;
     // следующий кризис проверяем не раньше обычного интервала — без наложений
-    this.crisisTimer = GAME.CRISIS_GAP_MIN + this.rnd() * (GAME.CRISIS_GAP_MAX - GAME.CRISIS_GAP_MIN);
+    this.crisisTimer = this.nextCrisisGap();
     return true;
   }
 
   crisis: MapCrisis | null = null;
   ownedUpgrades: string[] = [];
+  ownedShop: string[] = [];
   private crisisTimer = 0;
+
+  /** Купить опцию в магазине (инструменты / кран / бригадир). Разово на смену. */
+  buyShopItem(id: string): boolean {
+    if (this.ownedShop.includes(id)) return false;
+    const item = SHOP_ITEMS.find((s) => s.id === id);
+    if (!item || this.money < item.cost) return false;
+    this.money -= item.cost;
+    this.ownedShop.push(id);
+    return true;
+  }
+
+  /** Интервал до следующего кризиса; после 23:00 (вторая половина смены) кризисы чаще. */
+  private nextCrisisGap(): number {
+    const base = GAME.CRISIS_GAP_MIN + this.rnd() * (GAME.CRISIS_GAP_MAX - GAME.CRISIS_GAP_MIN);
+    return base * (this.shiftProgress >= 0.5 ? GAME.CRISIS_LATE_FACTOR : 1);
+  }
 
   update(dt: number, ev: SimEvents): void {
     if (this.over) return;
@@ -243,7 +269,7 @@ export class Sim {
     } else {
       this.crisisTimer -= dt;
       if (this.crisisTimer <= 0) {
-        this.crisisTimer = GAME.CRISIS_GAP_MIN + this.rnd() * (GAME.CRISIS_GAP_MAX - GAME.CRISIS_GAP_MIN);
+        this.crisisTimer = this.nextCrisisGap();
         const available = MAP_CRISES.filter((d) => !this.ownedUpgrades.includes(d.id));
         if (available.length > 0 && this.rnd() < GAME.CRISIS_CHANCE) {
           const def = available[(this.rnd() * available.length) | 0];
@@ -283,9 +309,30 @@ export class Sim {
         if (crew.t >= 1) {
           crew.t = 1;
           crew.x = crew.toX; crew.y = crew.toY;
-          crew.state = "work";
           const job = this.jobs.find((j) => j.id === crew.jobId);
-          if (job) ev.onCrewArrived(crew, job);
+          if (job) {
+            // проверка комплектации на месте: не хватило людей или опций — заявка провалена
+            const arrived: Assignment = {
+              workers: crew.workers, truck: crew.truck,
+              tools: crew.tools, crane: crew.crane, foreman: crew.foreman,
+            };
+            if (!Sim.canFulfill(job, arrived)) {
+              const rebuke = FAIL_REBUKES[(this.rnd() * FAIL_REBUKES.length) | 0];
+              this.stats.failed++;
+              this.addFloat(job.city.x, job.city.y, rebuke, "#ff5340");
+              this.jobs = this.jobs.filter((j) => j !== job);
+              crew.state = "idle";
+              crew.jobId = null;
+              crew.crisisCost = 0;
+              crew.qualityPenalty = 1;
+              ev.onJobFailed(job, crew, rebuke);
+              continue;
+            }
+            crew.state = "work";
+            ev.onCrewArrived(crew, job);
+          } else {
+            crew.state = "work";
+          }
         } else {
           const p = bez(crew.fromX, crew.ctrlX, crew.toX, crew.t);
           const q = bez(crew.fromY, crew.ctrlY, crew.toY, crew.t);
@@ -302,7 +349,10 @@ export class Sim {
         if (crew.workLeft <= 0) {
           const job = this.jobs.find((j) => j.id === crew.jobId);
           if (job) {
-            const ev0 = Sim.evaluate(job, { workers: crew.workers, truck: crew.truck, cart: crew.cart });
+            const ev0 = Sim.evaluate(job, {
+              workers: crew.workers, truck: crew.truck,
+              tools: crew.tools, crane: crew.crane, foreman: crew.foreman,
+            });
             const quality = ev0.quality * crew.qualityPenalty;
             const tip = Math.round(job.pay * GAME.TIP_RATE * quality);
             const total = Math.max(0, job.pay + tip - crew.crisisCost);
@@ -354,7 +404,9 @@ export class Sim {
       tpl,
       needWorkers: Math.round(lerp(tpl.minWorkers, tpl.maxWorkers)),
       needTruck: this.rnd() < tpl.truckChance,
-      needCart: this.rnd() < tpl.cartChance,
+      // опции требуются только если куплены в магазине — иначе заявки будут невыполнимы
+      needTools: this.ownedShop.includes("tools") && this.rnd() < tpl.toolsChance,
+      needCrane: this.ownedShop.includes("crane") && this.rnd() < tpl.craneChance,
       pay: Math.round(lerp(tpl.minPay, tpl.maxPay) * (1 + city.w * 0.04)),
       workTime: lerp(tpl.minWork, tpl.maxWork),
       age: 0,

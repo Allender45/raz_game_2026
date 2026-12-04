@@ -25,7 +25,8 @@ export interface JobTemplate {
   minWorkers: number;
   maxWorkers: number;
   truckChance: number; // вероятность, что нужна газель
-  cartChance: number; // вероятность, что нужна тележка
+  toolsChance: number; // вероятность, что нужны инструменты (если куплены)
+  craneChance: number; // вероятность, что нужен кран (если куплен)
   minPay: number;
   maxPay: number;
   minWork: number; // секунды работы при точном числе грузчиков
@@ -40,7 +41,8 @@ export interface Job {
   tpl: JobTemplate;
   needWorkers: number;
   needTruck: boolean;
-  needCart: boolean;
+  needTools: boolean;
+  needCrane: boolean;
   pay: number;
   workTime: number; // сек при точном числе грузчиков
   age: number; // сек с появления
@@ -72,7 +74,9 @@ export interface Crew {
   // выбранная комплектация на текущую заявку
   workers: number;
   truck: boolean;
-  cart: boolean;
+  tools: boolean;
+  crane: boolean;
+  foreman: boolean; // трезвый бригадир
   // кризис бригады
   accidentAt: number; // доля маршрута (0..1), где случится авария; -1 = без аварии
   crisisEvent: string; // текст события при аварии
@@ -105,5 +109,6 @@ export interface Stats {
   tips: number;
   done: number;
   missed: number;
+  failed: number;
   qualitySum: number; // для среднего рейтинга
 }

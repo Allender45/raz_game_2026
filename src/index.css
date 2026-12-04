@@ -371,6 +371,43 @@ body,
   padding: 11px 8px;
 }
 
+/* ── Магазин ─────────────────────────────────────────── */
+
+.shop-modal {
+  max-height: 82vh;
+  overflow-y: auto;
+}
+
+.shop-modal .shop-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  background: rgba(127, 212, 255, 0.06);
+}
+
+.shop-icon {
+  font-size: 26px;
+}
+
+.shop-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.shop-name {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.shop-desc {
+  font-size: 12px;
+  opacity: 0.75;
+  line-height: 1.35;
+  margin-top: 2px;
+}
+
 /* ── Тосты ───────────────────────────────────────────── */
 
 .toast-box {

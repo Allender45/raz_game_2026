@@ -13,6 +13,7 @@ export type SfxId =
   | "midnight" // бой курантов в конце смены
   | "accident" // бригада не доехала
   | "alarm"   // глобальный кризис
+  | "fail"    // заявка провалена из-за неверной комплектации
   | "fix";    // кризис решён
 
 const MUTE_KEY = "game.muted";
@@ -159,6 +160,10 @@ export class AudioSystem {
         this.tone("triangle", 392, 392, t, 0.09, 0.18);
         this.tone("triangle", 523, 523, t + 0.09, 0.09, 0.18);
         this.tone("triangle", 659, 659, t + 0.18, 0.16, 0.2);
+        break;
+      case "fail": // облажались — два нисходящих «бу-бу»
+        this.tone("sawtooth", 400, 150, t, 0.3, 0.2);
+        this.tone("sawtooth", 320, 110, t + 0.22, 0.35, 0.18);
         break;
     }
   }

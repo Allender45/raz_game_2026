@@ -4,7 +4,7 @@
  */
 
 import { AudioSystem } from "./audio";
-import { loadMap } from "./data";
+import { loadMap, SHOP_ITEMS } from "./data";
 import { GameLoop } from "./engine";
 import { QUALITY } from "./config";
 import { Renderer } from "./render";
@@ -63,6 +63,10 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     },
     onJobExpired: () => audio.sfx("missed"),
     onCrewArrived: (crew) => ui.toast(`${crew.name} на месте, работаем`, "info"),
+    onJobFailed: (job, _crew, rebuke) => {
+      audio.sfx("fail");
+      ui.toast(`😤 ${rebuke} ${job.city.name}: заявка провалена — не хватило рук или снаряжения`, "warn");
+    },
     onJobDone: (_job, _crew, total, tip, quality) => {
       audio.sfx("cash");
       if (tip > 0 && quality > 0.85) ui.toast(`Клиент доволен! +${total.toLocaleString("ru-RU")} ₽`, "good");
@@ -77,6 +81,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
       audio.startMusic();
       ui.hideCrisis();
       ui.closeCrisisModal();
+      ui.closeShopModal();
       ui.showSummary(sim.stats, money, Math.max(best, money), isRecord);
     },
     onAccident: (crew) => {
@@ -86,6 +91,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     onCrisisStart: (crisis) => {
       audio.sfx("alarm");
       ui.closeJobModal();
+      ui.closeShopModal();
       ui.showCrisis(crisis, sim.money);
     },
     onCrisisEnd: (mode) => {
@@ -136,8 +142,23 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
         );
       }
     },
-    onAssign: (jobId, workers, truck, cart) => {
-      if (sim.assign(jobId, { workers, truck, cart })) {
+    onShop: () => {
+      audio.sfx("click");
+      ui.openShop(sim);
+    },
+    onBuyShopItem: (id) => {
+      if (sim.buyShopItem(id)) {
+        audio.sfx("hire");
+        const item = SHOP_ITEMS.find((s) => s.id === id);
+        ui.toast(`${item?.icon ?? "🛒"} ${item?.name ?? "Опция"} куплено!`, "good");
+        ui.openShop(sim); // перерисовать магазин: кнопки и цены обновились
+      } else {
+        audio.sfx("click");
+        ui.toast("Не хватает денег на покупку", "warn");
+      }
+    },
+    onAssign: (jobId, workers, truck, tools, crane, foreman) => {
+      if (sim.assign(jobId, { workers, truck, tools, crane, foreman })) {
         audio.sfx("send");
       } else {
         audio.sfx("click");
@@ -226,6 +247,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     } else {
       ui.closeJobModal();
       ui.closeCrisisModal();
+      ui.closeShopModal();
     }
   };
   const onKey = (e: KeyboardEvent) => {
@@ -242,6 +264,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     } else if (e.code === "Escape") {
       if (fsm.is("playing")) {
         if (ui.modalJob() !== null) ui.closeJobModal();
+        else if (ui.shopOpen()) ui.closeShopModal();
         else { fsm.transition("paused"); ui.showPause(true); }
       } else if (fsm.is("paused")) {
         fsm.transition("playing");

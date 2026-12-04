@@ -3,7 +3,7 @@
  * Строится один раз поверх canvas в #ui-overlay; текст обновляется только при изменении.
  */
 
-import { GAME } from "./config";
+import { SHOP_ITEMS } from "./data";
 import { Sim } from "./sim";
 import type { Crew, Job, MapCrisis, Stats } from "./types";
 
@@ -14,7 +14,9 @@ export interface UICallbacks {
   onResume: () => void;
   onToTitle: () => void;
   onHire: () => void;
-  onAssign: (jobId: number, workers: number, truck: boolean, cart: boolean) => void;
+  onShop: () => void;
+  onBuyShopItem: (id: string) => void;
+  onAssign: (jobId: number, workers: number, truck: boolean, tools: boolean, crane: boolean, foreman: boolean) => void;
   onResolveCrisis: (crewId: number, action: "kick" | "tip" | "rescue") => void;
   onBuyUpgrade: () => void;
   onMuteToggle: () => boolean; // возвращает новое состояние muted
@@ -69,6 +71,8 @@ export class UI {
     this.hudTips = el("span", "hud-value", left, "0");
 
     const right = el("div", "hud-group", this.hud);
+    const shopBtn = el("button", "btn btn-small", right, "🛒 Магазин") as HTMLButtonElement;
+    shopBtn.addEventListener("click", () => this.cb.onShop());
     this.hireBtn = el("button", "btn btn-small", right, "Нанять бригаду") as HTMLButtonElement;
     this.hireBtn.addEventListener("click", () => this.cb.onHire());
     const pauseBtn = el("button", "btn btn-small", right, "⏸") as HTMLButtonElement;
@@ -156,8 +160,8 @@ export class UI {
     el("div", "title-emoji", card, "🎆");
     el("h2", "card-title", card, "Полночь! Смена окончена");
     const rows = el("div", "summary-rows", card);
-    // упущенные заявки — это нули в рейтинге, а не «не считаются»
-    const rated = stats.done + stats.missed;
+    // упущенные и проваленные заявки — это нули в рейтинге, а не «не считаются»
+    const rated = stats.done + stats.missed + stats.failed;
     const avgQ = rated > 0 ? stats.qualitySum / rated : 0;
     const stars = rated > 0 ? ("★★★★★".slice(0, Math.round(avgQ * 5)) || "☆") : "—";
     const row = (k: string, v: string) => {
@@ -167,6 +171,7 @@ export class UI {
     };
     row("Заявок выполнено", String(stats.done));
     row("Заявок упущено", String(stats.missed));
+    row("Заявок провалено", String(stats.failed));
     row("Заработано всего", `${stats.earned.toLocaleString("ru-RU")} ₽`);
     row("…из них чаевые", `${stats.tips.toLocaleString("ru-RU")} ₽`);
     row("Рейтинг диспетчера", `${stars} ${(avgQ * 100).toFixed(0)}%`);
@@ -182,6 +187,7 @@ export class UI {
   openJobModal(job: Job, sim: Sim): void {
     this.closeJobModal();
     this.closeCrisisModal(); // одно модальное окно на экране
+    this.closeShopModal();
     this.modalJobId = job.id;
     const m = el("div", "job-modal", this.root);
     this.modal = m;
@@ -197,13 +203,17 @@ export class UI {
     req.innerHTML =
       `<span>Клиент говорит: <b>${workersWord(job.needWorkers)}</b></span>` +
       (job.needTruck ? `<span>🚐 нужна газель</span>` : "") +
-      (job.needCart ? `<span>🛒 нужна тележка</span>` : "") +
+      (job.needTools ? `<span>🛠️ нужны инструменты</span>` : "") +
+      (job.needCrane ? `<span>🏗️ нужен кран</span>` : "") +
       `<span>💰 оплата <b>${job.pay.toLocaleString("ru-RU")} ₽</b> + чаевые</span>`;
 
-    // выбор грузчиков: минимальная комплектация по умолчанию — диспетчер сам решает, во что вложиться
+    // минимальная комплектация по умолчанию — диспетчер сам решает, во что вложиться,
+    // и отвечает за ошибки: не угадал людей или опции — заявка провалена
     let workers = 1;
     let truck = false;
-    let cart = false;
+    let tools = false;
+    let crane = false;
+    let foreman = false;
 
     const rowW = el("div", "job-row", m);
     el("span", "job-row-label", rowW, "👷 Грузчики");
@@ -214,33 +224,27 @@ export class UI {
 
     const rowT = el("div", "job-row", m);
     const truckBtn = toggle(rowT, "🚐 Газель", truck);
-    const cartBtn = toggle(rowT, "🛒 Тележка", cart);
+    // опции доступны, только если куплены в магазине
+    const toolsBtn = sim.ownedShop.includes("tools") ? toggle(rowT, "🛠️ Инструменты", tools) : null;
+    const craneBtn = sim.ownedShop.includes("crane") ? toggle(rowT, "🏗️ Кран", crane) : null;
+    const foremanBtn = sim.ownedShop.includes("foreman") ? toggle(rowT, "🧑‍✈️ Трезвый бригадир", foreman) : null;
 
-    const tipEl = el("div", "job-tip", m, "");
     const refresh = () => {
       setText(wVal, String(workers));
-      const { quality } = Sim.evaluate(job, { workers, truck, cart });
-      const tip = Math.round(job.pay * GAME.TIP_RATE * quality);
-      const cls = quality > 0.85 ? "good" : quality > 0.6 ? "mid" : "bad";
-      tipEl.className = `job-tip ${cls}`;
-      const msg =
-        quality >= 0.99 ? "Идеальный подбор!" :
-        quality > 0.85 ? "Отличный подбор" :
-        quality > 0.6 ? "Сойдёт, но клиент привередничает" :
-        "Клиент будет недоволен…";
-      setText(tipEl, `${msg} Чаевые ≈ ${tip.toLocaleString("ru-RU")} ₽`);
       send.disabled = sim.idleCrews().length === 0;
     };
     minus.addEventListener("click", () => { if (workers > 1) { workers--; refresh(); } });
     plus.addEventListener("click", () => { if (workers < 4) { workers++; refresh(); } });
-    truckBtn.addEventListener("click", () => { truck = !truck; truckBtn.classList.toggle("on", truck); refresh(); });
-    cartBtn.addEventListener("click", () => { cart = !cart; cartBtn.classList.toggle("on", cart); refresh(); });
+    truckBtn.addEventListener("click", () => { truck = !truck; truckBtn.classList.toggle("on", truck); });
+    toolsBtn?.addEventListener("click", () => { tools = !tools; toolsBtn.classList.toggle("on", tools); });
+    craneBtn?.addEventListener("click", () => { crane = !crane; craneBtn.classList.toggle("on", crane); });
+    foremanBtn?.addEventListener("click", () => { foreman = !foreman; foremanBtn.classList.toggle("on", foreman); });
 
     const actions = el("div", "job-actions", m);
     const send = el("button", "btn btn-big", actions, "🚐 Отправить бригаду") as HTMLButtonElement;
     const later = el("button", "btn", actions, "Позже") as HTMLButtonElement;
     send.addEventListener("click", () => {
-      this.cb.onAssign(job.id, workers, truck, cart);
+      this.cb.onAssign(job.id, workers, truck, tools, crane, foreman);
       this.closeJobModal();
     });
     later.addEventListener("click", () => this.closeJobModal());
@@ -264,6 +268,7 @@ export class UI {
   openCrisisModal(crew: Crew, jobTitle: string, tipCost: number): void {
     this.closeCrisisModal();
     this.closeJobModal(); // одно модальное окно на экране
+    this.closeShopModal();
     this.crisisCrewId = crew.id;
     const m = el("div", "job-modal crisis-modal", this.root);
     this.crisisModalEl = m;
@@ -293,6 +298,53 @@ export class UI {
     this.crisisModalEl?.remove();
     this.crisisModalEl = null;
     this.crisisCrewId = null;
+  }
+
+  // ─── Магазин опций ──────────────────────────────────────────────────────
+  private shopModalEl: HTMLElement | null = null;
+
+  openShop(sim: Sim): void {
+    this.closeShopModal();
+    this.closeJobModal(); // одно модальное окно на экране
+    this.closeCrisisModal();
+    const m = el("div", "job-modal shop-modal", this.root);
+    this.shopModalEl = m;
+    const head = el("div", "job-head", m);
+    el("span", "job-icon", head, "🛒");
+    const ht = el("div", "job-head-text", head);
+    el("div", "job-title", ht, "Магазин снаряжения");
+    el("div", "job-city", ht, "Покупки действуют до конца смены");
+    el("p", "job-desc", m, "Инструменты и кран открывают новые типы заявок — после покупки они начнут требоваться клиентам. Трезвый бригадир снижает кризисы в пути и повышает чаевые.");
+
+    for (const item of SHOP_ITEMS) {
+      const row = el("div", "shop-row", m);
+      el("span", "shop-icon", row, item.icon);
+      const txt = el("div", "shop-text", row);
+      el("div", "shop-name", txt, item.name);
+      el("div", "shop-desc", txt, item.desc);
+      const owned = sim.ownedShop.includes(item.id);
+      const btn = el(
+        "button",
+        "btn btn-small",
+        row,
+        owned ? "Куплено ✓" : `${item.cost.toLocaleString("ru-RU")} ₽`,
+      ) as HTMLButtonElement;
+      btn.disabled = owned || sim.money < item.cost;
+      btn.addEventListener("click", () => this.cb.onBuyShopItem(item.id));
+    }
+
+    const actions = el("div", "job-actions", m);
+    const close = el("button", "btn", actions, "Закрыть") as HTMLButtonElement;
+    close.addEventListener("click", () => this.closeShopModal());
+  }
+
+  closeShopModal(): void {
+    this.shopModalEl?.remove();
+    this.shopModalEl = null;
+  }
+
+  shopOpen(): boolean {
+    return this.shopModalEl !== null;
   }
 
   // ─── Глобальный кризис (карта заблокирована) ────────────────────────────

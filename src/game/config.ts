@@ -50,6 +50,11 @@ export const GAME = {
   CRISIS_CHANCE: 1,
   CRISIS_DUR_MIN: 12,
   CRISIS_DUR_MAX: 18,
+  /** После 23:00 (вторая половина смены) интервал между кризисами сокращается. */
+  CRISIS_LATE_FACTOR: 0.7,
+  /** Трезвый бригадир: множитель шанса аварии и бонус к чаевым. */
+  FOREMAN_ACCIDENT_MULT: 0.4,
+  FOREMAN_TIP_BONUS: 0.1,
 } as const;
 
 export const QUALITY = {

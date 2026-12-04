@@ -33,7 +33,7 @@ export const JOB_TEMPLATES: JobTemplate[] = [
     title: "Разгрузить фуру с мандаринами",
     desc: "К Новому году пригнали фуру мандаринов. Склад ждёт, водитель нервничает, мандарины мёрзнут.",
     minWorkers: 3, maxWorkers: 4,
-    truckChance: 0.1, cartChance: 0.85,
+    truckChance: 0.1, toolsChance: 0.3, craneChance: 0,
     minPay: 900, maxPay: 1400,
     minWork: 22, maxWork: 34,
   },
@@ -43,7 +43,7 @@ export const JOB_TEMPLATES: JobTemplate[] = [
     title: "Занести ёлку на 9 этаж",
     desc: "Лифт, конечно, сломан. Ёлка трёхметровая, хорошая, пушистая. Бабушки на лавочке болеют за нас.",
     minWorkers: 2, maxWorkers: 3,
-    truckChance: 0.3, cartChance: 0.15,
+    truckChance: 0.3, toolsChance: 0.1, craneChance: 0,
     minPay: 700, maxPay: 1100,
     minWork: 18, maxWork: 28,
   },
@@ -53,7 +53,7 @@ export const JOB_TEMPLATES: JobTemplate[] = [
     title: "Переезд к бабушке",
     desc: "Диван, шкаф, сервант с хрусталём и кот в переноске. Хрусталь — страшнее всего.",
     minWorkers: 2, maxWorkers: 3,
-    truckChance: 0.9, cartChance: 0.4,
+    truckChance: 0.9, toolsChance: 0.2, craneChance: 0,
     minPay: 1100, maxPay: 1700,
     minWork: 26, maxWork: 40,
   },
@@ -63,7 +63,7 @@ export const JOB_TEMPLATES: JobTemplate[] = [
     title: "Поднять подарки в офис",
     desc: "Компания заказала 40 коробок с подарками сотрудникам. Подъём на 4 этаж, лифт грузовой.",
     minWorkers: 2, maxWorkers: 4,
-    truckChance: 0.2, cartChance: 0.8,
+    truckChance: 0.2, toolsChance: 0.15, craneChance: 0,
     minPay: 800, maxPay: 1300,
     minWork: 20, maxWork: 32,
   },
@@ -73,7 +73,7 @@ export const JOB_TEMPLATES: JobTemplate[] = [
     title: "Шампанское к корпоративу",
     desc: "Тридцать ящиков игристого для заводской ёлки. Осторожно: бьётся и стреляет пробками.",
     minWorkers: 2, maxWorkers: 3,
-    truckChance: 0.25, cartChance: 0.75,
+    truckChance: 0.25, toolsChance: 0.15, craneChance: 0,
     minPay: 750, maxPay: 1200,
     minWork: 18, maxWork: 30,
   },
@@ -83,7 +83,7 @@ export const JOB_TEMPLATES: JobTemplate[] = [
     title: "Убрать снег перед офисом",
     desc: "Ночью намело по колено. Директору к девяти нужен чистый вход и дорожка к гирлянде.",
     minWorkers: 2, maxWorkers: 4,
-    truckChance: 0.1, cartChance: 0.5,
+    truckChance: 0.1, toolsChance: 0.85, craneChance: 0,
     minPay: 600, maxPay: 1000,
     minWork: 20, maxWork: 34,
   },
@@ -93,7 +93,7 @@ export const JOB_TEMPLATES: JobTemplate[] = [
     title: "Перетащить пианино",
     desc: "Концертный рояль… ладно, пианино. Детская музшкола готовится к утреннику.",
     minWorkers: 4, maxWorkers: 4,
-    truckChance: 0.85, cartChance: 0.5,
+    truckChance: 0.85, toolsChance: 0.2, craneChance: 0.9,
     minPay: 1500, maxPay: 2200,
     minWork: 30, maxWork: 44,
   },
@@ -103,7 +103,7 @@ export const JOB_TEMPLATES: JobTemplate[] = [
     title: "Склад пиротехники",
     desc: "Разгрузить салюты для городской площади. Курить рядом строго запрещено, проверяют.",
     minWorkers: 3, maxWorkers: 4,
-    truckChance: 0.5, cartChance: 0.8,
+    truckChance: 0.5, toolsChance: 0.3, craneChance: 0,
     minPay: 1200, maxPay: 1800,
     minWork: 24, maxWork: 38,
   },
@@ -113,7 +113,7 @@ export const JOB_TEMPLATES: JobTemplate[] = [
     title: "Смонтировать сцену для ёлки",
     desc: "Городская площадь, главная ёлка района. Конструкции тяжёлые, мороз лёгкий, настроение отличное.",
     minWorkers: 4, maxWorkers: 4,
-    truckChance: 0.7, cartChance: 0.3,
+    truckChance: 0.7, toolsChance: 0.7, craneChance: 0.8,
     minPay: 1400, maxPay: 2000,
     minWork: 30, maxWork: 46,
   },
@@ -123,7 +123,7 @@ export const JOB_TEMPLATES: JobTemplate[] = [
     title: "Залить ледяную горку",
     desc: "Дворовая горка ждёт детей завтра утром. Воды привезли, нужны руки и лопаты.",
     minWorkers: 1, maxWorkers: 2,
-    truckChance: 0.2, cartChance: 0.35,
+    truckChance: 0.2, toolsChance: 0.5, craneChance: 0,
     minPay: 500, maxPay: 800,
     minWork: 16, maxWork: 26,
   },
@@ -133,7 +133,7 @@ export const JOB_TEMPLATES: JobTemplate[] = [
     title: "Сортировка на складе Ozon… ой, на складе",
     desc: "Поток посылок перед праздниками не кончается. Сканер есть, нужны быстрые руки.",
     minWorkers: 2, maxWorkers: 4,
-    truckChance: 0.05, cartChance: 0.7,
+    truckChance: 0.05, toolsChance: 0.2, craneChance: 0,
     minPay: 700, maxPay: 1100,
     minWork: 22, maxWork: 36,
   },
@@ -143,7 +143,7 @@ export const JOB_TEMPLATES: JobTemplate[] = [
     title: "Перенести аквариум на 300 литров",
     desc: "Клиент переезжает и очень боится за рыбок. Рыбки, честно говоря, тоже переживают.",
     minWorkers: 3, maxWorkers: 3,
-    truckChance: 0.8, cartChance: 0.4,
+    truckChance: 0.8, toolsChance: 0.1, craneChance: 0.55,
     minPay: 1300, maxPay: 1900,
     minWork: 26, maxWork: 40,
   },
@@ -174,6 +174,50 @@ export const ACCIDENT_EVENTS: string[] = [
   "Дворник-ракетчик снял зеркало и гордится уловом.",
   "Буран. Видимость — как в бане, бригада видит только гудок.",
   "Пончик с сиреневым верхом остановил их для сердечной беседы о правах.",
+];
+
+/** Магазин опций: разовые покупки на смену. */
+export interface ShopItem {
+  id: "tools" | "crane" | "foreman";
+  icon: string;
+  name: string;
+  desc: string;
+  cost: number;
+}
+
+export const SHOP_ITEMS: ShopItem[] = [
+  {
+    id: "tools",
+    icon: "🛠️",
+    name: "Инструменты",
+    desc: "Ломы, шуруповёрты и доброе слово. Открывает заявки, где без инструмента никак.",
+    cost: 500,
+  },
+  {
+    id: "crane",
+    icon: "🏗️",
+    name: "Кран",
+    desc: "Для пианино, сцен и прочих «лёгких» конструкций. Открывает тяжёлые заявки.",
+    cost: 1500,
+  },
+  {
+    id: "foreman",
+    icon: "🧑‍✈️",
+    name: "Трезвый бригадир",
+    desc: "Смотрит на команду осуждающе. В 2,5 раза меньше кризисов в пути и +10% к чаевым.",
+    cost: 800,
+  },
+];
+
+/** Реплики клиента при провале заявки. */
+export const FAIL_REBUKES: string[] = [
+  "Балбесы!",
+  "Недотёпы!",
+  "Горе-грузчики!",
+  "Чем вы думали?!",
+  "Руки не из того места!",
+  "Клиент позвал дедов с лопатами — те справились быстрее.",
+  "Ёлка так и стоит в подъезде. С девятым этажом вас, товарищи.",
 ];
 
 /** Глобальные кризисы, блокирующие карту. */
