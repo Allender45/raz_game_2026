@@ -46,7 +46,8 @@ export const GAME = {
   CRISIS_FIRST_MAX: 75,
   CRISIS_GAP_MIN: 45,
   CRISIS_GAP_MAX: 80,
-  CRISIS_CHANCE: 0.6,
+  /** Кризис гарантирован при каждой проверке — иначе в короткой смене он может не выпасть. */
+  CRISIS_CHANCE: 1,
   CRISIS_DUR_MIN: 12,
   CRISIS_DUR_MAX: 18,
 } as const;
