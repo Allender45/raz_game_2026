@@ -64,7 +64,7 @@ export class UI {
     el("span", "hud-label", left, "💰");
     this.hudMoney = el("span", "hud-value", left, "0");
     el("span", "hud-label", left, "🕐");
-    this.hudClock = el("span", "hud-value", left, "22:00");
+    this.hudClock = el("span", "hud-value", left, "21:00");
     el("span", "hud-label", left, "👷");
     this.hudCrews = el("span", "hud-value", left, "");
     el("span", "hud-label", left, "✨ чаевые");

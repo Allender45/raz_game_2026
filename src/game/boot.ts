@@ -347,7 +347,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
     state: () => fsm.state,
     toScreen: (x, y) => renderer.toScreen(x, y),
     dpr: () => canvas.width / (canvas.clientWidth || canvas.width || 1),
-    fastForward: () => { sim.time = 239.5; },
+    fastForward: () => { sim.time = 359.5; },
     rawSim: () => sim,
   };
 

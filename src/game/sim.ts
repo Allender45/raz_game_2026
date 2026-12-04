@@ -85,7 +85,7 @@ export class Sim {
     return Math.min(1, this.time / GAME.SHIFT_SECONDS);
   }
 
-  /** Игровые часы 22:00 → 24:00. */
+  /** Игровые часы 21:00 → 24:00. */
   get clock(): string {
     const h = GAME.CLOCK_START_H + this.shiftProgress * (GAME.CLOCK_END_H - GAME.CLOCK_START_H);
     const hh = Math.floor(h) % 24;
@@ -238,10 +238,11 @@ export class Sim {
     return true;
   }
 
-  /** Интервал до следующего кризиса; после 23:00 (вторая половина смены) кризисы чаще. */
+  /** Интервал до следующего кризиса; после 23:00 кризисы чаще. */
   private nextCrisisGap(): number {
     const base = GAME.CRISIS_GAP_MIN + this.rnd() * (GAME.CRISIS_GAP_MAX - GAME.CRISIS_GAP_MIN);
-    return base * (this.shiftProgress >= 0.5 ? GAME.CRISIS_LATE_FACTOR : 1);
+    const lateFrom = (GAME.LATE_HOUR - GAME.CLOCK_START_H) / (GAME.CLOCK_END_H - GAME.CLOCK_START_H);
+    return base * (this.shiftProgress >= lateFrom ? GAME.CRISIS_LATE_FACTOR : 1);
   }
 
   update(dt: number, ev: SimEvents): void {
@@ -401,15 +402,18 @@ export class Sim {
       if (roll <= 0) { city = c; break; }
     }
     const lerp = (a: number, b: number) => a + (b - a) * this.rnd();
+    // первые 15 игровых минут — только грузчики, без снаряжения
+    const earlyLimit = GAME.EARLY_SIMPLE_MIN / ((GAME.CLOCK_END_H - GAME.CLOCK_START_H) * 60);
+    const simple = this.shiftProgress < earlyLimit;
     const job: Job = {
       id: this.nextJobId++,
       city,
       tpl,
       needWorkers: Math.round(lerp(tpl.minWorkers, tpl.maxWorkers)),
-      needTruck: this.rnd() < tpl.truckChance,
       // инструменты и кран требуются независимо от покупок: не купил — такие заявки провалишь
-      needTools: this.rnd() < tpl.toolsChance,
-      needCrane: this.rnd() < tpl.craneChance,
+      needTruck: !simple && this.rnd() < tpl.truckChance,
+      needTools: !simple && this.rnd() < tpl.toolsChance,
+      needCrane: !simple && this.rnd() < tpl.craneChance,
       pay: Math.round(lerp(tpl.minPay, tpl.maxPay) * (1 + city.w * 0.04)),
       workTime: lerp(tpl.minWork, tpl.maxWork),
       age: 0,
