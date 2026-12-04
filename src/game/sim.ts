@@ -209,6 +209,8 @@ export class Sim {
     this.money -= c.cost;
     this.ownedUpgrades.push(c.id);
     this.crisis = null;
+    // следующий кризис проверяем не раньше обычного интервала — без наложений
+    this.crisisTimer = GAME.CRISIS_GAP_MIN + this.rnd() * (GAME.CRISIS_GAP_MAX - GAME.CRISIS_GAP_MIN);
     return true;
   }
 

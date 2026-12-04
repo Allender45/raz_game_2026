@@ -35,14 +35,19 @@ interface Session {
 }
 
 let current: Session | null = null;
+let sessionToken = 0;
 
 export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
   stopGame();
+  const token = ++sessionToken;
   const overlay = document.getElementById("ui-overlay") as HTMLElement | null;
   if (!overlay) throw new Error("#ui-overlay not found");
   overlay.innerHTML = "";
 
   const map = await loadMap();
+  // за время загрузки карты могла стартовать новая сессия (StrictMode перезапускает эффект) —
+  // эту, устаревшую, просто бросаем, не строя второй интерфейс
+  if (token !== sessionToken) return;
 
   const audio = new AudioSystem();
   const fsm = new GameStateMachine();
@@ -220,6 +225,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
       }
     } else {
       ui.closeJobModal();
+      ui.closeCrisisModal();
     }
   };
   const onKey = (e: KeyboardEvent) => {
@@ -337,6 +343,7 @@ export async function startGame(canvas: HTMLCanvasElement): Promise<void> {
 }
 
 export function stopGame(): void {
+  sessionToken++; // любая стартовавшая, но не достроенная сессия оборвётся на токене
   current?.stop();
   current = null;
 }

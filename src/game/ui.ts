@@ -156,8 +156,10 @@ export class UI {
     el("div", "title-emoji", card, "🎆");
     el("h2", "card-title", card, "Полночь! Смена окончена");
     const rows = el("div", "summary-rows", card);
-    const avgQ = stats.done > 0 ? stats.qualitySum / stats.done : 0;
-    const stars = "★★★★★".slice(0, Math.round(avgQ * 5)) || "☆";
+    // упущенные заявки — это нули в рейтинге, а не «не считаются»
+    const rated = stats.done + stats.missed;
+    const avgQ = rated > 0 ? stats.qualitySum / rated : 0;
+    const stars = rated > 0 ? ("★★★★★".slice(0, Math.round(avgQ * 5)) || "☆") : "—";
     const row = (k: string, v: string) => {
       const r = el("div", "summary-row", rows);
       el("span", "summary-key", r, k);
@@ -179,6 +181,7 @@ export class UI {
   // ─── Карточка заявки ────────────────────────────────────────────────────
   openJobModal(job: Job, sim: Sim): void {
     this.closeJobModal();
+    this.closeCrisisModal(); // одно модальное окно на экране
     this.modalJobId = job.id;
     const m = el("div", "job-modal", this.root);
     this.modal = m;
@@ -260,6 +263,7 @@ export class UI {
 
   openCrisisModal(crew: Crew, jobTitle: string, tipCost: number): void {
     this.closeCrisisModal();
+    this.closeJobModal(); // одно модальное окно на экране
     this.crisisCrewId = crew.id;
     const m = el("div", "job-modal crisis-modal", this.root);
     this.crisisModalEl = m;
