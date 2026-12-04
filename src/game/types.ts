@@ -77,6 +77,8 @@ export interface Crew {
   tools: boolean;
   crane: boolean;
   foreman: boolean; // трезвый бригадир
+  // назначена ли бригада вовремя для чаевых (до 50% времени жизни заявки)
+  tipEligible: boolean;
   // кризис бригады
   accidentAt: number; // доля маршрута (0..1), где случится авария; -1 = без аварии
   crisisEvent: string; // текст события при аварии

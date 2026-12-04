@@ -76,6 +76,7 @@ export class Sim {
       t: 0, dur: 0,
       workLeft: 0, workTotal: 0,
       workers: 0, truck: false, tools: false, crane: false, foreman: false,
+      tipEligible: false,
       accidentAt: -1, crisisEvent: "", crisisCost: 0, qualityPenalty: 1, repairLeft: 0,
     };
   }
@@ -131,16 +132,13 @@ export class Sim {
       && (!job.needCrane || a.crane);
   }
 
-  /** Оценка качества подбора (0..1+) и фактическое время работы. Вызывается только для выполнимых заявок. */
+  /** Оценка подбора (0..1+): −20% к награде за каждого лишнего грузчика и каждую ненужную опцию. Вызывается только для выполнимых заявок. */
   static evaluate(job: Job, a: Assignment): { quality: number; workTime: number } {
     let q = 1;
-    if (a.workers > job.needWorkers) {
-      q *= Math.max(0.75, 1 - 0.08 * (a.workers - job.needWorkers)); // лишние руки — перерасход
-    }
-    if (a.foreman) q *= 1 + GAME.FOREMAN_TIP_BONUS; // трезвый бригадир повышает чаевые
-    if (a.truck && !job.needTruck) q *= 0.96; // зря жжём бензин
-    if (a.tools && !job.needTools) q *= 0.98;
-    if (a.crane && !job.needCrane) q *= 0.98;
+    for (let i = job.needWorkers; i < a.workers; i++) q *= GAME.EXCESS_PENALTY; // лишние руки — перерасход
+    if (a.truck && !job.needTruck) q *= GAME.EXCESS_PENALTY; // зря жжём бензин
+    if (a.tools && !job.needTools) q *= GAME.EXCESS_PENALTY;
+    if (a.crane && !job.needCrane) q *= GAME.EXCESS_PENALTY;
     const wt = job.workTime * (job.needWorkers / a.workers);
     return { quality: q, workTime: wt };
   }
@@ -166,6 +164,8 @@ export class Sim {
     crew.tools = a.tools;
     crew.crane = a.crane;
     crew.foreman = a.foreman;
+    // чаевые — только если отреагировали быстро (до половины времени жизни заявки)
+    crew.tipEligible = job.age <= job.lifetime * GAME.TIP_AGE_LIMIT;
     crew.fromX = crew.x; crew.fromY = crew.y;
     crew.toX = job.city.x; crew.toY = job.city.y;
     // дуга: контрольная точка выше середины
@@ -354,8 +354,11 @@ export class Sim {
               tools: crew.tools, crane: crew.crane, foreman: crew.foreman,
             });
             const quality = ev0.quality * crew.qualityPenalty;
-            const tip = Math.round(job.pay * GAME.TIP_RATE * quality);
-            const total = Math.max(0, job.pay + tip - crew.crisisCost);
+            // чаевые — только за быструю реакцию; трезвый бригадир добавляет к ним +10%
+            const tip = crew.tipEligible
+              ? Math.round(job.pay * GAME.TIP_RATE * (crew.foreman ? 1 + GAME.FOREMAN_TIP_BONUS : 1))
+              : 0;
+            const total = Math.max(0, Math.round((job.pay + tip) * quality) - crew.crisisCost);
             this.money += total;
             this.stats.earned += total;
             this.stats.tips += tip;
